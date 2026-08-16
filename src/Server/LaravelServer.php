@@ -9,7 +9,7 @@
 namespace JoseChan\SwooleLaravel\Server;
 
 
-use App\Http\Kernel;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use JoseChan\Swoole\Utils\HttpServer;
 use JoseChan\Swoole\Utils\Traits\ServerTrait;
@@ -28,7 +28,7 @@ class LaravelServer extends HttpServer
 
     /** @var Application $app */
     private $app;
-    /** @var \App\Http\Kernel $kernel */
+    /** @var \Illuminate\Contracts\Http\Kernel $kernel */
     private $kernel;
 
     /**
@@ -58,27 +58,59 @@ class LaravelServer extends HttpServer
      */
     protected function onRequest(Request $request, Response $response)
     {
-        // 记录当前worker需要处理的的response
-        $_GET = empty($request->get) ? [] : $request->get;
-        $_POST = empty($request->post) ? [] : $request->post;
-        $_REQUEST = array_merge($_GET, $_POST);
-        $_COOKIE = empty($request->cookie) ? [] : $request->cookie;
-        $_FILES = empty($request->files) ? [] : $request->files;
-        $_SERVER = [];
+        // 处理请求数据
+        $get = $request->get ?? [];
+        $post = $request->post ?? [];
+        $cookie = $request->cookie ?? [];
+        $files = $request->files ?? [];
+        $server = [];
+        
         foreach ($request->server as $key => $value) {
-            $key = strtoupper($key);
-            $_SERVER[$key] = $value;
+            $server[strtoupper($key)] = $value;
         }
+        
+        // 确保必要的服务器变量存在
+        $server['REQUEST_METHOD'] = $server['REQUEST_METHOD'] ?? 'GET';
+        $server['REQUEST_URI'] = $server['REQUEST_URI'] ?? '/';
+        $server['SERVER_NAME'] = $server['SERVER_NAME'] ?? 'localhost';
+        $server['HTTP_HOST'] = $server['HTTP_HOST'] ?? 'localhost';
+        
+        // 处理请求头
+        $headers = [];
+        foreach ($request->header ?? [] as $key => $value) {
+            $headers['HTTP_' . strtoupper(str_replace('-', '_', $key))] = $value;
+        }
+        $server = array_merge($server, $headers);
+        
+        // 创建Laravel请求对象
+        $laravel_request = new \Illuminate\Http\Request(
+            $get,
+            $post,
+            [],
+            $cookie,
+            $files,
+            $server
+        );
+        
+        if ($server['REQUEST_METHOD'] === 'POST') {
+            $laravel_request = $laravel_request->withContent($request->rawContent() ?? '');
+        }
+        
+        // 处理请求并获取响应
         /** @var \Illuminate\Http\Response $laravel_response */
-        $laravel_response = $this->kernel->handle($laravel_request = \Illuminate\Http\Request::capture());
-        foreach ($laravel_response->headers as $key => $header) {
-            foreach ($header as $value) {
+        $laravel_response = $this->kernel->handle($laravel_request);
+        
+        // 设置响应头
+        foreach ($laravel_response->headers->getPresets() as $key => $values) {
+            foreach ($values as $value) {
                 $response->header($key, $value);
             }
         }
+        
+        // 发送响应
+        $response->end($laravel_response->getContent());
 
-        $response->end($laravel_response->content());
-
+        // 终止请求
         $this->kernel->terminate($laravel_request, $laravel_response);
 
         return;

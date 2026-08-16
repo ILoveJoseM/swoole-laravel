@@ -76,16 +76,19 @@ class AsyncCo
         }
 
         do {
-            $status = Coroutine::stats();
             if (isset($time_left) && $time_left <= 0) {
                 break;
             }
 
             if (isset($time_left)) {
                 $now = microtime(true);
-                $sleep = ($now - $start) * 1000;
-                $time_left -= $sleep;
+                $time_left -= ($now - $start) * 1000;
             }
+
+            // 让出 CPU，避免忙等
+            Coroutine::sleep(0.001);
+
+            $status = Coroutine::stats();
         } while ($status['coroutine_num'] > 1);
     }
 
