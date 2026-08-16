@@ -9,7 +9,7 @@
 namespace JoseChan\SwooleLaravel\Server;
 
 
-use App\Http\Kernel;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use JoseChan\Swoole\Utils\HttpServer;
 use JoseChan\Swoole\Utils\Traits\ServerTrait;
@@ -28,7 +28,7 @@ class LaravelServer extends HttpServer
 
     /** @var Application $app */
     private $app;
-    /** @var \App\Http\Kernel $kernel */
+    /** @var \Illuminate\Contracts\Http\Kernel $kernel */
     private $kernel;
 
     /**

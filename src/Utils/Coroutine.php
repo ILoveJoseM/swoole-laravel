@@ -56,6 +56,13 @@ class Coroutine
         $this->id = $id;
     }
 
+    /**
+     * @return int
+     */
+    public function getId()
+    {
+        return $this->id;
+    }
 
     /**
      * @param int $status
@@ -63,6 +70,14 @@ class Coroutine
     public function setStatus($status): void
     {
         $this->status = $status;
+    }
+
+    /**
+     * @return int
+     */
+    public function getStatus()
+    {
+        return $this->status;
     }
 
     /**
@@ -110,15 +125,23 @@ class Coroutine
 
             if (isset($time_left)) {
                 $now = microtime(true);
-                $sleep = ($now - $start) * 1000;
-                $time_left -= $sleep;
+                $time_left -= ($now - $start) * 1000;
+            }
+
+            // 协程环境让出 CPU，避免忙等
+            if (class_exists(\Swoole\Coroutine::class) && \Swoole\Coroutine::getuid() != -1) {
+                \Swoole\Coroutine::sleep(0.001);
             }
         } while (!in_array($this->status, self::$finish));
 
         if ($this->status == self::STATUS_FINISH) {
             return $this->result;
-        } else {
+        }
+
+        if ($this->exception) {
             throw $this->exception;
         }
+
+        return null;
     }
 }
